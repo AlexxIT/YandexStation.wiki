@@ -9,9 +9,13 @@
 - Если пользователь ничего не ответит диалогу - колонка на некоторое время останется "внутри" Диалога, и первая команда колонке попадёт не в Алису, а в ваш Диалог
 - Вы можете делать подобные автоматизации средствами Node-RED
 
+## Вариант 1
+
+Продолжение диалога через автоматизации. Каждая автоматизация это новый шаг диалога.
+
 ```yaml
 script:
-  yandex_dialog:
+  yandex_dialog1:
     sequence:
       - service: media_player.play_media
         entity_id: media_player.yandex_station_mini  # поменяйте на вашу колонку
@@ -59,4 +63,58 @@ automation:
         - event: yandex_intent_response
           event_data:
             text: Ну нет, так нет
+```
+
+## Вариант 2
+
+Старт и продолжение диалога в едином скрипте, используя `wait_for_trigger` с `timeout`. Пример полностью повторяет **Вариант 1**.
+
+```yaml
+script:
+  alice_dialog2:
+    sequence:
+      - service: media_player.play_media
+        entity_id: media_player.yandex_station_mini
+        data:
+          media_content_id: <speaker is_whisper="true">Хозяин, уже утро, пора вставать!
+          media_content_type: dialog:умный дом:утро
+      - wait_for_trigger:
+          platform: event
+          event_type: yandex_intent
+          event_data:
+            session: { dialog: утро }
+        timeout:
+          seconds: 15
+      - choose:
+          - conditions: "{{ wait.trigger.event.data.text in ['хорошо','конечно','уже встаю'] }}"
+            sequence:
+              - event: yandex_intent_response
+                event_data:
+                  text: Включить вам чайник?
+                  session: { dialog: утро2 }
+                  end_session: False
+              - wait_for_trigger:
+                  platform: event
+                  event_type: yandex_intent
+                  event_data:
+                    session: { dialog: утро2 }
+                timeout:
+                  seconds: 15
+              - choose:
+                  - conditions: "{{ wait.trigger.event.data.text in ['да','конечно','давай'] }}"
+                    sequence:
+                      - event: yandex_intent_response
+                        event_data:
+                          text: Запускаю
+                      - service: homeassistant.turn_on
+                        target:
+                          entity_id: switch.kettle
+                default:
+                  - event: yandex_intent_response
+                    event_data:
+                      text: Ну нет, так нет
+        default:
+          - event: yandex_intent_response
+            event_data:
+              tts: <speaker effect="megaphone">Рота, подъем!
 ```
